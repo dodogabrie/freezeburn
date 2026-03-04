@@ -4,8 +4,6 @@ These tests create real virtual environments and install real packages.
 They are slower but test the full workflow.
 """
 
-import pytest
-
 
 class TestBasicFunctionality:
     """Test basic import detection and package matching."""
@@ -15,9 +13,11 @@ class TestBasicFunctionality:
         venv = venv_factory()
         venv.install("requests")
 
-        project = project_factory(files={
-            "main.py": "import requests\n",
-        })
+        project = project_factory(
+            files={
+                "main.py": "import requests\n",
+            }
+        )
 
         lines, warnings = venv.run_freezeburn(project)
 
@@ -30,11 +30,13 @@ class TestBasicFunctionality:
         venv = venv_factory()
         venv.install("requests", "click")
 
-        project = project_factory(files={
-            "main.py": "import requests\nimport click\n",
-        })
+        project = project_factory(
+            files={
+                "main.py": "import requests\nimport click\n",
+            }
+        )
 
-        lines, warnings = venv.run_freezeburn(project)
+        lines, _warnings = venv.run_freezeburn(project)
 
         assert len(lines) == 2
         packages = [line.split("==")[0] for line in lines]
@@ -46,11 +48,13 @@ class TestBasicFunctionality:
         venv = venv_factory()
         venv.install("requests")
 
-        project = project_factory(files={
-            "main.py": "from requests import Session\n",
-        })
+        project = project_factory(
+            files={
+                "main.py": "from requests import Session\n",
+            }
+        )
 
-        lines, warnings = venv.run_freezeburn(project)
+        lines, _warnings = venv.run_freezeburn(project)
 
         assert len(lines) == 1
         assert lines[0].startswith("requests==")
@@ -60,11 +64,13 @@ class TestBasicFunctionality:
         venv = venv_factory()
         venv.install("requests")
 
-        project = project_factory(files={
-            "main.py": "import requests.auth\n",
-        })
+        project = project_factory(
+            files={
+                "main.py": "import requests.auth\n",
+            }
+        )
 
-        lines, warnings = venv.run_freezeburn(project)
+        lines, _warnings = venv.run_freezeburn(project)
 
         assert len(lines) == 1
         assert lines[0].startswith("requests==")
@@ -78,11 +84,13 @@ class TestStdlibFiltering:
         venv = venv_factory()
         venv.install("requests")
 
-        project = project_factory(files={
-            "main.py": "import os\nimport sys\nimport json\nimport requests\n",
-        })
+        project = project_factory(
+            files={
+                "main.py": "import os\nimport sys\nimport json\nimport requests\n",
+            }
+        )
 
-        lines, warnings = venv.run_freezeburn(project)
+        lines, _warnings = venv.run_freezeburn(project)
 
         assert len(lines) == 1
         assert lines[0].startswith("requests==")
@@ -101,9 +109,11 @@ class TestMissingPackages:
         venv = venv_factory()
         # Don't install anything
 
-        project = project_factory(files={
-            "main.py": "import nonexistent_package_xyz\n",
-        })
+        project = project_factory(
+            files={
+                "main.py": "import nonexistent_package_xyz\n",
+            }
+        )
 
         lines, warnings = venv.run_freezeburn(project)
 
@@ -116,9 +126,11 @@ class TestMissingPackages:
         venv = venv_factory()
         venv.install("requests")
 
-        project = project_factory(files={
-            "main.py": "import requests\nimport missing_pkg\n",
-        })
+        project = project_factory(
+            files={
+                "main.py": "import requests\nimport missing_pkg\n",
+            }
+        )
 
         lines, warnings = venv.run_freezeburn(project)
 
@@ -136,13 +148,15 @@ class TestIgnorePatterns:
         venv = venv_factory()
         venv.install("requests", "click")
 
-        project = project_factory(files={
-            "main.py": "import requests\n",
-            "ignored/script.py": "import click\n",
-            ".gitignore": "ignored/\n",
-        })
+        project = project_factory(
+            files={
+                "main.py": "import requests\n",
+                "ignored/script.py": "import click\n",
+                ".gitignore": "ignored/\n",
+            }
+        )
 
-        lines, warnings = venv.run_freezeburn(project)
+        lines, _warnings = venv.run_freezeburn(project)
 
         # Only requests should be found, click is in ignored dir
         packages = [line.split("==")[0] for line in lines]
@@ -154,13 +168,15 @@ class TestIgnorePatterns:
         venv = venv_factory()
         venv.install("requests", "click")
 
-        project = project_factory(files={
-            "main.py": "import requests\n",
-            "tests/test_main.py": "import click\n",
-            ".reqignore": "tests/\n",
-        })
+        project = project_factory(
+            files={
+                "main.py": "import requests\n",
+                "tests/test_main.py": "import click\n",
+                ".reqignore": "tests/\n",
+            }
+        )
 
-        lines, warnings = venv.run_freezeburn(project)
+        lines, _warnings = venv.run_freezeburn(project)
 
         packages = [line.split("==")[0] for line in lines]
         assert "requests" in packages
@@ -171,13 +187,15 @@ class TestIgnorePatterns:
         venv = venv_factory()
         venv.install("requests", "click")
 
-        project = project_factory(files={
-            "main.py": "import requests\n",
-            "test_something.py": "import click\n",
-            ".reqignore": "test_*.py\n",
-        })
+        project = project_factory(
+            files={
+                "main.py": "import requests\n",
+                "test_something.py": "import click\n",
+                ".reqignore": "test_*.py\n",
+            }
+        )
 
-        lines, warnings = venv.run_freezeburn(project)
+        lines, _warnings = venv.run_freezeburn(project)
 
         packages = [line.split("==")[0] for line in lines]
         assert "requests" in packages
@@ -192,9 +210,11 @@ class TestDifferentImportNames:
         venv = venv_factory()
         venv.install("Pillow")
 
-        project = project_factory(files={
-            "main.py": "from PIL import Image\n",
-        })
+        project = project_factory(
+            files={
+                "main.py": "from PIL import Image\n",
+            }
+        )
 
         lines, warnings = venv.run_freezeburn(project)
 
@@ -207,11 +227,13 @@ class TestDifferentImportNames:
         venv = venv_factory()
         venv.install("beautifulsoup4")
 
-        project = project_factory(files={
-            "main.py": "from bs4 import BeautifulSoup\n",
-        })
+        project = project_factory(
+            files={
+                "main.py": "from bs4 import BeautifulSoup\n",
+            }
+        )
 
-        lines, warnings = venv.run_freezeburn(project)
+        lines, _warnings = venv.run_freezeburn(project)
 
         assert len(lines) == 1
         assert lines[0].startswith("beautifulsoup4==")
@@ -221,11 +243,13 @@ class TestDifferentImportNames:
         venv = venv_factory()
         venv.install("PyYAML")
 
-        project = project_factory(files={
-            "main.py": "import yaml\n",
-        })
+        project = project_factory(
+            files={
+                "main.py": "import yaml\n",
+            }
+        )
 
-        lines, warnings = venv.run_freezeburn(project)
+        lines, _warnings = venv.run_freezeburn(project)
 
         assert len(lines) == 1
         assert lines[0].startswith("pyyaml==")
@@ -235,11 +259,13 @@ class TestDifferentImportNames:
         venv = venv_factory()
         venv.install("python-dateutil")
 
-        project = project_factory(files={
-            "main.py": "from dateutil import parser\n",
-        })
+        project = project_factory(
+            files={
+                "main.py": "from dateutil import parser\n",
+            }
+        )
 
-        lines, warnings = venv.run_freezeburn(project)
+        lines, _warnings = venv.run_freezeburn(project)
 
         assert len(lines) == 1
         assert lines[0].startswith("python_dateutil==")
@@ -249,11 +275,13 @@ class TestDifferentImportNames:
         venv = venv_factory()
         venv.install("six")
 
-        project = project_factory(files={
-            "main.py": "import six\n",
-        })
+        project = project_factory(
+            files={
+                "main.py": "import six\n",
+            }
+        )
 
-        lines, warnings = venv.run_freezeburn(project)
+        lines, _warnings = venv.run_freezeburn(project)
 
         assert len(lines) == 1
         assert lines[0].startswith("six==")
@@ -267,11 +295,13 @@ class TestMultipleTopLevel:
         venv = venv_factory()
         venv.install("setuptools")
 
-        project = project_factory(files={
-            "main.py": "import pkg_resources\n",
-        })
+        project = project_factory(
+            files={
+                "main.py": "import pkg_resources\n",
+            }
+        )
 
-        lines, warnings = venv.run_freezeburn(project)
+        lines, _warnings = venv.run_freezeburn(project)
 
         packages = [line.split("==")[0] for line in lines]
         assert "setuptools" in packages
@@ -285,11 +315,13 @@ class TestNamespacePackages:
         venv = venv_factory()
         venv.install("google-auth")
 
-        project = project_factory(files={
-            "main.py": "from google.auth import credentials\n",
-        })
+        project = project_factory(
+            files={
+                "main.py": "from google.auth import credentials\n",
+            }
+        )
 
-        lines, warnings = venv.run_freezeburn(project)
+        lines, _warnings = venv.run_freezeburn(project)
 
         # google-auth provides google/ so it should be detected
         packages = [line.split("==")[0] for line in lines]
@@ -300,9 +332,11 @@ class TestNamespacePackages:
         venv = venv_factory()
         venv.install("google-auth", "google-api-core")
 
-        project = project_factory(files={
-            "main.py": "from google.auth import credentials\n",
-        })
+        project = project_factory(
+            files={
+                "main.py": "from google.auth import credentials\n",
+            }
+        )
 
         lines, warnings = venv.run_freezeburn(project)
 
@@ -322,13 +356,15 @@ class TestMultipleFiles:
         venv = venv_factory()
         venv.install("requests", "click", "rich")
 
-        project = project_factory(files={
-            "main.py": "import requests\n",
-            "cli.py": "import click\n",
-            "utils/display.py": "import rich\n",
-        })
+        project = project_factory(
+            files={
+                "main.py": "import requests\n",
+                "cli.py": "import click\n",
+                "utils/display.py": "import rich\n",
+            }
+        )
 
-        lines, warnings = venv.run_freezeburn(project)
+        lines, _warnings = venv.run_freezeburn(project)
 
         packages = [line.split("==")[0] for line in lines]
         assert len(packages) == 3
@@ -341,13 +377,15 @@ class TestMultipleFiles:
         venv = venv_factory()
         venv.install("requests")
 
-        project = project_factory(files={
-            "main.py": "import requests\n",
-            "other.py": "import requests\n",
-            "another.py": "from requests import Session\n",
-        })
+        project = project_factory(
+            files={
+                "main.py": "import requests\n",
+                "other.py": "import requests\n",
+                "another.py": "from requests import Session\n",
+            }
+        )
 
-        lines, warnings = venv.run_freezeburn(project)
+        lines, _warnings = venv.run_freezeburn(project)
 
         assert len(lines) == 1
         assert lines[0].startswith("requests==")
@@ -361,11 +399,13 @@ class TestOutputFormat:
         venv = venv_factory()
         venv.install("requests", "click", "rich")
 
-        project = project_factory(files={
-            "main.py": "import requests\nimport click\nimport rich\n",
-        })
+        project = project_factory(
+            files={
+                "main.py": "import requests\nimport click\nimport rich\n",
+            }
+        )
 
-        lines, warnings = venv.run_freezeburn(project)
+        lines, _warnings = venv.run_freezeburn(project)
 
         packages = [line.split("==")[0] for line in lines]
         assert packages == sorted(packages)
@@ -375,11 +415,13 @@ class TestOutputFormat:
         venv = venv_factory()
         venv.install("requests==2.31.0")
 
-        project = project_factory(files={
-            "main.py": "import requests\n",
-        })
+        project = project_factory(
+            files={
+                "main.py": "import requests\n",
+            }
+        )
 
-        lines, warnings = venv.run_freezeburn(project)
+        lines, _warnings = venv.run_freezeburn(project)
 
         assert len(lines) == 1
         assert lines[0] == "requests==2.31.0"
@@ -393,9 +435,11 @@ class TestSpecificVersions:
         venv = venv_factory()
         venv.install("django==5.2")
 
-        project = project_factory(files={
-            "app.py": "import django\nfrom django.http import HttpResponse\n",
-        })
+        project = project_factory(
+            files={
+                "app.py": "import django\nfrom django.http import HttpResponse\n",
+            }
+        )
 
         lines, warnings = venv.run_freezeburn(project)
 
@@ -408,11 +452,13 @@ class TestSpecificVersions:
         venv = venv_factory()
         venv.install("requests==2.31.0", "click==8.1.7")
 
-        project = project_factory(files={
-            "main.py": "import requests\nimport click\n",
-        })
+        project = project_factory(
+            files={
+                "main.py": "import requests\nimport click\n",
+            }
+        )
 
-        lines, warnings = venv.run_freezeburn(project)
+        lines, _warnings = venv.run_freezeburn(project)
 
         assert "click==8.1.7" in lines
         assert "requests==2.31.0" in lines
@@ -436,12 +482,14 @@ class TestEdgeCases:
         venv = venv_factory()
         venv.install("requests")
 
-        project = project_factory(files={
-            "main.py": "import requests\n",
-            "broken.py": "def broken(\n",  # Syntax error
-        })
+        project = project_factory(
+            files={
+                "main.py": "import requests\n",
+                "broken.py": "def broken(\n",  # Syntax error
+            }
+        )
 
-        lines, warnings = venv.run_freezeburn(project)
+        lines, _warnings = venv.run_freezeburn(project)
 
         # Should still find requests from main.py
         assert len(lines) == 1
@@ -452,13 +500,15 @@ class TestEdgeCases:
         venv = venv_factory()
         venv.install("requests")
 
-        project = project_factory(files={
-            "pkg/__init__.py": "",
-            "pkg/main.py": "from . import utils\nimport requests\n",
-            "pkg/utils.py": "pass\n",
-        })
+        project = project_factory(
+            files={
+                "pkg/__init__.py": "",
+                "pkg/main.py": "from . import utils\nimport requests\n",
+                "pkg/utils.py": "pass\n",
+            }
+        )
 
-        lines, warnings = venv.run_freezeburn(project)
+        lines, _warnings = venv.run_freezeburn(project)
 
         # Only requests, not the relative import
         assert len(lines) == 1

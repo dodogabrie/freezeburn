@@ -5,18 +5,27 @@ See ROADMAP.md for the algorithm design.
 
 import ast
 import fnmatch
+import logging
 import re
 import sys
 from importlib.metadata import distributions
 from pathlib import Path
 
+logger = logging.getLogger(__name__)
+
 # Directories that are always skipped (not configurable).
 ALWAYS_SKIP = {".git", ".hg", ".svn", "__pycache__"}
+
+
+def _normalize_name(name: str) -> str:
+    """Normalize a package name per PEP 503 (lowercase, hyphens to underscores)."""
+    return name.lower().replace("-", "_")
 
 
 # =============================================================================
 # STEP 1: Collect imports
 # =============================================================================
+
 
 def _load_ignore_patterns(project_path: Path) -> list[str]:
     """Load ignore patterns from .gitignore and .reqignore."""
@@ -30,7 +39,8 @@ def _load_ignore_patterns(project_path: Path) -> list[str]:
                 line = line.strip()
                 if line and not line.startswith(("#", "!")):
                     patterns.append(line.rstrip("/"))
-        except (OSError, UnicodeDecodeError):
+        except (OSError, UnicodeDecodeError) as e:
+            logger.debug("Could not read %s: %s", path, e)
             continue
     return patterns
 
@@ -75,7 +85,8 @@ def _extract_imports_from_file(file_path: Path) -> set[str]:
     """Parse a .py file and return top-level import names."""
     try:
         tree = ast.parse(file_path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, SyntaxError):
+    except (OSError, UnicodeDecodeError, SyntaxError) as e:
+        logger.debug("Skipping %s: %s", file_path, e)
         return set()
 
     imports = set()
@@ -88,7 +99,9 @@ def _extract_imports_from_file(file_path: Path) -> set[str]:
     return imports
 
 
-def _find_local_modules(project_path: Path, patterns: list[str], exclude_submodules: bool = False) -> set[str]:
+def _find_local_modules(
+    project_path: Path, patterns: list[str], exclude_submodules: bool = False
+) -> set[str]:
     """Find local module/package names in the project.
 
     Detects:
@@ -101,7 +114,9 @@ def _find_local_modules(project_path: Path, patterns: list[str], exclude_submodu
     # Find top-level packages/directories
     for item in project_path.iterdir():
         # Skip hidden and ignored
-        if item.name.startswith(".") or _should_skip(Path(item.name), patterns, project_path, exclude_submodules):
+        if item.name.startswith(".") or _should_skip(
+            Path(item.name), patterns, project_path, exclude_submodules
+        ):
             continue
 
         if item.is_dir():
@@ -123,7 +138,9 @@ def _find_local_modules(project_path: Path, patterns: list[str], exclude_submodu
     return local_modules
 
 
-def _collect_imports(project_path: Path, exclude_submodules: bool = False) -> tuple[set[str], set[str]]:
+def _collect_imports(
+    project_path: Path, exclude_submodules: bool = False
+) -> tuple[set[str], set[str]]:
     """STEP 1: Find all .py files and extract imports.
 
     Returns:
@@ -147,6 +164,7 @@ def _collect_imports(project_path: Path, exclude_submodules: bool = False) -> tu
 # STEP 2: Collect installed packages
 # =============================================================================
 
+
 def _collect_installed() -> tuple[dict[str, str], dict[str, str], set[str]]:
     """STEP 2: Get installed packages and import-to-package mapping.
 
@@ -156,9 +174,9 @@ def _collect_installed() -> tuple[dict[str, str], dict[str, str], set[str]]:
         - import_map: {import_name: package_name}
         - ambiguous: set of import names claimed by multiple packages
     """
-    packages = {}
-    import_map = {}
-    ambiguous = set()
+    packages: dict[str, str] = {}
+    import_map: dict[str, str] = {}
+    ambiguous: set[str] = set()
 
     def add_mapping(import_name: str, package_name: str) -> None:
         """Add import->package mapping, tracking collisions."""
@@ -174,7 +192,7 @@ def _collect_installed() -> tuple[dict[str, str], dict[str, str], set[str]]:
             continue
 
         # Normalize: lowercase, hyphens to underscores (PEP 503).
-        norm = name.lower().replace("-", "_")
+        norm = _normalize_name(name)
         packages[norm] = version
         add_mapping(norm, norm)
 
@@ -183,7 +201,7 @@ def _collect_installed() -> tuple[dict[str, str], dict[str, str], set[str]]:
             top_level = dist.read_text("top_level.txt")
             for line in (top_level or "").strip().split("\n"):
                 if line.strip():
-                    add_mapping(line.strip().lower().replace("-", "_"), norm)
+                    add_mapping(_normalize_name(line.strip()), norm)
         except FileNotFoundError:
             pass
 
@@ -204,17 +222,17 @@ def _collect_installed() -> tuple[dict[str, str], dict[str, str], set[str]]:
                     # Case 1: Package directory "bs4/__init__.py" -> "bs4"
                     if "/__init__.py" in file_path:
                         top_level_name = file_path.split("/")[0]
-                        add_mapping(top_level_name.lower().replace("-", "_"), norm)
+                        add_mapping(_normalize_name(top_level_name), norm)
 
                     # Case 2: Single-file module "six.py" -> "six"
                     elif file_path.endswith(".py") and "/" not in file_path:
                         module_name = file_path[:-3]  # Remove .py
-                        add_mapping(module_name.lower().replace("-", "_"), norm)
+                        add_mapping(_normalize_name(module_name), norm)
 
                     # Case 3: C extension "cv2.cpython-310-x86_64-linux-gnu.so" -> "cv2"
                     elif ".so" in file_path and "/" not in file_path:
                         module_name = file_path.split(".")[0]
-                        add_mapping(module_name.lower().replace("-", "_"), norm)
+                        add_mapping(_normalize_name(module_name), norm)
         except FileNotFoundError:
             pass
 
@@ -224,6 +242,7 @@ def _collect_installed() -> tuple[dict[str, str], dict[str, str], set[str]]:
 # =============================================================================
 # Orphan Detection
 # =============================================================================
+
 
 def _get_package_requires(package_name: str) -> set[str]:
     """Get direct dependencies of a package from metadata.
@@ -242,7 +261,7 @@ def _get_package_requires(package_name: str) -> set[str]:
         name = dist.metadata["Name"]
         if not name:
             continue
-        norm = name.lower().replace("-", "_")
+        norm = _normalize_name(name)
         if norm != package_name:
             continue
 
@@ -254,7 +273,7 @@ def _get_package_requires(package_name: str) -> set[str]:
                 continue
             match = req_pattern.match(req.strip())
             if match:
-                deps.add(match.group(1).lower().replace("-", "_"))
+                deps.add(_normalize_name(match.group(1)))
         return deps
 
     return set()
@@ -327,13 +346,14 @@ def _find_orphans(
 # STEP 3: Filter and match
 # =============================================================================
 
+
 def _find_candidate_packages(import_name: str, packages: dict[str, str]) -> list[str]:
     """Find installed packages that might provide an import.
 
     Checks if any package name contains the import name.
     Useful for namespace packages like google-cloud-*.
     """
-    norm = import_name.lower().replace("-", "_")
+    norm = _normalize_name(import_name)
     candidates = []
     for pkg_name in packages:
         # Check if package name contains the import name
@@ -371,15 +391,13 @@ def _match_requirements(
             continue
 
         # Normalize and look up package.
-        norm = imp.lower().replace("-", "_")
+        norm = _normalize_name(imp)
 
         # Check if this import is ambiguous (multiple packages claim it).
         if norm in ambiguous:
             candidates = _find_candidate_packages(imp, packages)
             suggestions = ", ".join(candidates)
-            warnings.append(
-                f"Import '{imp}' is ambiguous. Candidates: {suggestions}"
-            )
+            warnings.append(f"Import '{imp}' is ambiguous. Candidates: {suggestions}")
             continue
 
         package = import_map.get(norm, norm)
@@ -395,15 +413,11 @@ def _match_requirements(
                 # Single candidate - likely a namespace package, use it.
                 pkg = candidates[0]
                 requirements[pkg] = packages[pkg]
-                warnings.append(
-                    f"Import '{imp}' matched to '{pkg}' (auto-detected)"
-                )
+                warnings.append(f"Import '{imp}' matched to '{pkg}' (auto-detected)")
             elif candidates:
                 # Multiple candidates - warn with suggestions.
                 suggestions = ", ".join(candidates)
-                warnings.append(
-                    f"Import '{imp}' not found. Candidates: {suggestions}"
-                )
+                warnings.append(f"Import '{imp}' not found. Candidates: {suggestions}")
             else:
                 # No candidates at all.
                 warnings.append(f"Import '{imp}' not found in installed packages")
@@ -415,6 +429,7 @@ def _match_requirements(
 # STEP 4: Output
 # =============================================================================
 
+
 def write_requirements(lines: list[str], output_path: Path) -> None:
     """Write requirements lines to file."""
     content = "\n".join(lines) + "\n" if lines else ""
@@ -424,6 +439,7 @@ def write_requirements(lines: list[str], output_path: Path) -> None:
 # =============================================================================
 # Public API
 # =============================================================================
+
 
 def generate_requirements(
     project_path: Path,

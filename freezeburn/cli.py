@@ -1,11 +1,14 @@
 """Command-line interface for freezeburn."""
 
 import argparse
+import logging
 import sys
 from pathlib import Path
 
 from freezeburn import __version__
 from freezeburn.core import generate_requirements, write_requirements
+
+logger = logging.getLogger(__name__)
 
 
 def main() -> int:
@@ -15,38 +18,62 @@ def main() -> int:
         description="Freeze what you actually use.",
     )
     parser.add_argument(
-        "path", nargs="?", default=".",
+        "path",
+        nargs="?",
+        default=".",
         help="Project directory to scan (default: .)",
     )
     parser.add_argument(
-        "-o", "--output", default="requirements.txt",
+        "-o",
+        "--output",
+        default="requirements.txt",
         help="Output file (default: requirements.txt)",
     )
     parser.add_argument(
-        "-q", "--quiet", action="store_true",
+        "-q",
+        "--quiet",
+        action="store_true",
         help="Suppress warnings",
     )
     parser.add_argument(
-        "--exclude-submodules", action="store_true",
+        "--exclude-submodules",
+        action="store_true",
         help="Skip scanning git submodules",
     )
     parser.add_argument(
-        "--include-orphans", action="store_true",
+        "--include-orphans",
+        action="store_true",
         help="Include orphan packages (installed but not in dependency tree)",
     )
     parser.add_argument(
-        "-v", "--version", action="version",
+        "--debug",
+        action="store_true",
+        help="Enable debug logging",
+    )
+    parser.add_argument(
+        "-v",
+        "--version",
+        action="version",
         version=f"freezeburn {__version__}",
     )
 
     args = parser.parse_args()
+
+    if args.debug:
+        log_level = logging.DEBUG
+    elif args.quiet:
+        log_level = logging.WARNING
+    else:
+        log_level = logging.INFO
+    logging.basicConfig(level=log_level, format="%(message)s")
+
     project_path = Path(args.path).resolve()
 
     if not project_path.is_dir():
-        print(f"Error: Not a directory: {project_path}", file=sys.stderr)
+        logger.error("Error: Not a directory: %s", project_path)
         return 1
 
-    print(f"Scanning: {project_path}")
+    logger.info("Scanning: %s", project_path)
     lines, warnings, orphans = generate_requirements(
         project_path,
         warn_missing=not args.quiet,
@@ -55,17 +82,18 @@ def main() -> int:
     )
 
     for warning in warnings:
-        print(f"Warning: {warning}", file=sys.stderr)
+        logger.warning("Warning: %s", warning)
 
     if not args.quiet and orphans:
         for name, version in sorted(orphans.items()):
-            print(
-                f"Orphan: '{name}=={version}' (installed but not in dependency tree)",
-                file=sys.stderr,
+            logger.warning(
+                "Orphan: '%s==%s' (installed but not in dependency tree)",
+                name,
+                version,
             )
 
     write_requirements(lines, Path(args.output))
-    print(f"Found {len(lines)} package(s) -> {args.output}")
+    logger.info("Found %d package(s) -> %s", len(lines), args.output)
 
     return 0
 
